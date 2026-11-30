@@ -16,31 +16,29 @@ DOWN = (0, 1)
 LEFT = (-1, 0)
 RIGHT = (1, 0)
 
-# Цвета игровых элементов:
-BOARD_BACKGROUND_COLOR = (15, 15, 20)
-GRID_COLOR = (28, 28, 36)
-BORDER_COLOR = (40, 40, 50)
-APPLE_COLOR = (235, 64, 52)
-SNAKE_COLOR = (46, 204, 113)
-SNAKE_HEAD_COLOR = (39, 174, 96)
+# Цвет фона — чёрный:
+BOARD_BACKGROUND_COLOR = (0, 0, 0)
+
+# Цвет границы ячейки:
+BORDER_COLOR = (93, 216, 228)
+
+# Цвет яблока:
+APPLE_COLOR = (255, 0, 0)
+
+# Цвет змейки:
+SNAKE_COLOR = (0, 255, 0)
 
 # Скорость движения змейки:
-SPEED = 10
+SPEED = 20
 
 # Настройка игрового окна:
 screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT), 0, 32)
+
+# Заголовок окна игрового поля:
 pygame.display.set_caption('Змейка')
 
 # Настройка времени:
 clock = pygame.time.Clock()
-
-
-def draw_grid():
-    """Отрисовывает тонкую сетку на игровом поле."""
-    for x in range(0, SCREEN_WIDTH, GRID_SIZE):
-        pygame.draw.line(screen, GRID_COLOR, (x, 0), (x, SCREEN_HEIGHT))
-    for y in range(0, SCREEN_HEIGHT, GRID_SIZE):
-        pygame.draw.line(screen, GRID_COLOR, (0, y), (SCREEN_WIDTH, y))
 
 
 class GameObject:
@@ -79,8 +77,8 @@ class Apple(GameObject):
     def draw(self):
         """Отрисовывает яблоко на игровой поверхности."""
         rect = pygame.Rect(self.position, (GRID_SIZE, GRID_SIZE))
-        pygame.draw.rect(screen, self.body_color, rect, border_radius=5)
-        pygame.draw.rect(screen, BORDER_COLOR, rect, 1, border_radius=5)
+        pygame.draw.rect(screen, self.body_color, rect)
+        pygame.draw.rect(screen, BORDER_COLOR, rect, 1)
 
 
 class Snake(GameObject):
@@ -113,19 +111,23 @@ class Snake(GameObject):
             self.last = None
 
     def draw(self):
-        """Отрисовывает змейку на экране."""
-        for position in self.positions[1:]:
+        """Отрисовывает змейку на экране и затирает её последний след."""
+        for position in self.positions[:-1]:
             rect = pygame.Rect(position, (GRID_SIZE, GRID_SIZE))
-            pygame.draw.rect(screen, self.body_color, rect, border_radius=4)
-            pygame.draw.rect(screen, BORDER_COLOR, rect, 1, border_radius=4)
+            pygame.draw.rect(screen, self.body_color, rect)
+            pygame.draw.rect(screen, BORDER_COLOR, rect, 1)
 
+        # Отрисовка головы змейки:
         head_rect = pygame.Rect(
             self.get_head_position(), (GRID_SIZE, GRID_SIZE)
         )
-        pygame.draw.rect(
-            screen, SNAKE_HEAD_COLOR, head_rect, border_radius=5
-        )
-        pygame.draw.rect(screen, BORDER_COLOR, head_rect, 1, border_radius=5)
+        pygame.draw.rect(screen, self.body_color, head_rect)
+        pygame.draw.rect(screen, BORDER_COLOR, head_rect, 1)
+
+        # Затирание последнего сегмента:
+        if self.last:
+            last_rect = pygame.Rect(self.last, (GRID_SIZE, GRID_SIZE))
+            pygame.draw.rect(screen, BOARD_BACKGROUND_COLOR, last_rect)
 
     def get_head_position(self):
         """Возвращает текущие координаты головы змейки."""
@@ -147,32 +149,14 @@ def handle_keys(game_object):
             pygame.quit()
             raise SystemExit
         elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_ESCAPE:
-                pygame.quit()
-                raise SystemExit
-            elif event.key == pygame.K_SPACE:
-                return 'pause'
-            elif (
-                event.key in (pygame.K_UP, pygame.K_w)
-                and game_object.direction != DOWN
-            ):
+            if event.key == pygame.K_UP and game_object.direction != DOWN:
                 game_object.next_direction = UP
-            elif (
-                event.key in (pygame.K_DOWN, pygame.K_s)
-                and game_object.direction != UP
-            ):
+            elif event.key == pygame.K_DOWN and game_object.direction != UP:
                 game_object.next_direction = DOWN
-            elif (
-                event.key in (pygame.K_LEFT, pygame.K_a)
-                and game_object.direction != RIGHT
-            ):
+            elif event.key == pygame.K_LEFT and game_object.direction != RIGHT:
                 game_object.next_direction = LEFT
-            elif (
-                event.key in (pygame.K_RIGHT, pygame.K_d)
-                and game_object.direction != LEFT
-            ):
+            elif event.key == pygame.K_RIGHT and game_object.direction != LEFT:
                 game_object.next_direction = RIGHT
-    return None
 
 
 def main():
@@ -180,34 +164,21 @@ def main():
     pygame.init()
     snake = Snake()
     apple = Apple(snake.positions)
-    best_score = 1
-    paused = False
 
     while True:
         clock.tick(SPEED)
-        action = handle_keys(snake)
-        if action == 'pause':
-            paused = not paused
+        handle_keys(snake)
+        snake.update_direction()
+        snake.move()
 
-        if not paused:
-            snake.update_direction()
-            snake.move()
+        if snake.get_head_position() == apple.position:
+            snake.length += 1
+            apple.randomize_position(snake.positions)
+        elif snake.get_head_position() in snake.positions[1:]:
+            snake.reset()
+            screen.fill(BOARD_BACKGROUND_COLOR)
+            apple.randomize_position(snake.positions)
 
-            if snake.get_head_position() == apple.position:
-                snake.length += 1
-                best_score = max(best_score, snake.length)
-                apple.randomize_position(snake.positions)
-            elif snake.get_head_position() in snake.positions[1:]:
-                snake.reset()
-                apple.randomize_position(snake.positions)
-
-        status = ' | ПАУЗА' if paused else ''
-        pygame.display.set_caption(
-            f'Змейка | Счёт: {snake.length} | Рекорд: {best_score}{status}'
-        )
-
-        screen.fill(BOARD_BACKGROUND_COLOR)
-        draw_grid()
         apple.draw()
         snake.draw()
         pygame.display.update()
